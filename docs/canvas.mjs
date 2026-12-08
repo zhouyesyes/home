@@ -1,4 +1,4 @@
-export function mountCanvas(surface, tree, camera, interact, branchDrag) {
+export function mountCanvas(surface, tree, camera, interact) {
   const pointers = new Map();
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.classList.add('map-links');
@@ -55,24 +55,7 @@ export function mountCanvas(surface, tree, camera, interact, branchDrag) {
     const [a, b] = pointers.values();
     return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) } : a;
   }
-  let pending;
-  let hold;
-  let branch;
   let suppressClick = false;
-  function clearHold() {
-    clearTimeout(hold);
-    pending = undefined;
-  }
-  function capture() {
-    for (const id of pointers.keys()) surface.setPointerCapture(id);
-  }
-  function startPan() {
-    clearHold();
-    tracking = true;
-    interact();
-    capture();
-    surface.classList.add('panning');
-  }
   surface.addEventListener('click', event => {
     if (!suppressClick || event.detail === 0) return;
     event.preventDefault();
@@ -80,67 +63,42 @@ export function mountCanvas(surface, tree, camera, interact, branchDrag) {
     suppressClick = false;
   }, true);
   surface.onpointerdown = event => {
-    if (event.button !== 0 || pointers.size >= 2) return;
-    const onNode = event.target.closest('[data-id], .map-root');
-    if (event.target.closest('button, [contenteditable=plaintext-only]')) return;
-    if (onNode && event.pointerType !== 'touch') return;
+    if (event.button !== 0 || pointers.size >= 2 || event.target.closest('button, [contenteditable=plaintext-only]')) return;
     if (!pointers.size) suppressClick = false;
     pointers.set(event.pointerId, point(event));
     gesture = midpoint();
-    if (pointers.size === 2) {
-      if (branch) branchDrag.cancel();
-      branch = undefined;
-      suppressClick = true;
-      startPan();
-    } else if (event.pointerType === 'touch') {
-      pending = gesture;
-      if (onNode?.dataset.id) hold = setTimeout(() => {
-        branch = onNode.dataset.id;
-        suppressClick = true;
-        clearHold();
-        interact();
-        capture();
-        branchDrag.start(onNode, event);
-      }, 420);
-    } else {
-      startPan();
-    }
+    if (pointers.size === 2) startPan();
   };
+  function startPan() {
+    tracking = true;
+    suppressClick = true;
+    interact();
+    for (const id of pointers.keys()) surface.setPointerCapture(id);
+    surface.classList.add('panning');
+  }
   surface.onpointermove = event => {
     if (!pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId, point(event));
-    if (branch) {
-      branchDrag.move(event);
-      return;
-    }
     const next = midpoint();
-    if (pending && Math.hypot(next.x - pending.x, next.y - pending.y) > 8) {
-      suppressClick = true;
+    if (!tracking) {
+      if (Math.hypot(next.x - gesture.x, next.y - gesture.y) <= 7) return;
       startPan();
     }
-    if (!tracking) return;
     camera.x += next.x - gesture.x;
     camera.y += next.y - gesture.y;
     if (next.distance > 0 && gesture.distance > 0) zoom(camera.scale * next.distance / gesture.distance, next.x, next.y);
     else paint();
     gesture = next;
   };
-  function endPointer(event) {
+  surface.onpointerup = surface.onpointercancel = surface.onlostpointercapture = event => {
     if (event.type === 'lostpointercapture' && event.target !== surface) return;
-    if (!pointers.delete(event.pointerId)) return;
-    clearHold();
+    pointers.delete(event.pointerId);
     gesture = midpoint();
     if (!pointers.size) {
       tracking = false;
       surface.classList.remove('panning');
     }
-    if (branch) {
-      branch = undefined;
-      if (event.type === 'pointerup') branchDrag.drop(event);
-      else branchDrag.cancel();
-    }
-  }
-  surface.onpointerup = surface.onpointercancel = surface.onlostpointercapture = endPointer;
+  };
   surface.onwheel = event => {
     event.preventDefault();
     interact();
