@@ -1,12 +1,9 @@
 import { node, document as makeDocument, walk, importMarkdown } from './model.mjs';
 import { mountCanvas } from './canvas.mjs';
-import { story } from './sample.mjs';
-
 const $ = id => document.getElementById(id);
 const storageKey = 'personal-workbench-v1';
 function initialState() {
-  const docs = [importMarkdown(story, '故事.md'), makeDocument('故事的世界')];
-  return { docs, recent: docs.map(doc => doc.id), cover: '' };
+  return { docs: [], recent: [], cover: '' };
 }
 let state;
 try {
@@ -114,7 +111,7 @@ function renderLibrary() {
       rows.push(row);
     }
   }
-  if (!rows.length) rows.push(create('p', 'entry muted', '未找到文档'));
+  if (!rows.length) rows.push(create('p', 'entry muted', query ? '未找到文档' : '暂无文档'));
   $('library').replaceChildren(...rows);
 }
 
@@ -174,7 +171,8 @@ function renderHome() {
   if (state.cover) cover.style.backgroundImage = 'url("' + state.cover + '")';
   cover.append(button('✎', '更换头图', () => $('coverFile').click(), 'icon'));
   const body = create('section', 'home-body');
-  body.append(create('h1', '', 'Home'), create('h2', '', '最近打开'));
+  body.append(create('h1', '', 'Home'));
+  if (state.recent.length) body.append(create('h2', '', '最近打开'));
   for (const id of state.recent) {
     const doc = state.docs.find(entry => entry.id === id);
     if (!doc) continue;
@@ -448,6 +446,23 @@ function renderEditor() {
   }
   renderTools();
 }
+function deleteDocument(doc) {
+  if (!window.confirm('删除「' + (doc.title || '未命名文档') + '」？此操作无法撤销。')) return;
+  const previous = state;
+  state = {
+    ...state,
+    docs: state.docs.filter(entry => entry.id !== doc.id),
+    recent: state.recent.filter(id => id !== doc.id)
+  };
+  if (!save()) {
+    state = previous;
+    return;
+  }
+  $('search').value = '';
+  goto();
+  notify('文档已删除');
+}
+
 function renderDocument() {
   const toolbar = create('header', 'docbar');
   const title = create('input');
@@ -475,7 +490,9 @@ function renderDocument() {
     tab.setAttribute('aria-pressed', String(key === view));
     views.append(tab);
   }
-  toolbar.append(title, views);
+  const doc = current;
+  const remove = button('删除', '删除文档', () => deleteDocument(doc), 'delete-document');
+  toolbar.append(title, views, remove);
   const editor = create('section');
   editor.id = 'editor';
   const tools = create('footer', 'editor-tools');
