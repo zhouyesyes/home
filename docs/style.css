@@ -123,3 +123,17 @@ h2 { font-weight: normal; font-size: 13px; margin: 0 0 14px; }
 .map-links path { fill: none; stroke: #bbb8b2; stroke-width: 1.15; }
 .map-root, .map-tree .node { position: relative; }
 .docbar .delete-document { min-height: 42px; padding: 4px 9px; color: #9a3e36; }
+#open, #close { font-size: 0; }
+#open::before, #close::before {
+  content: ''; display: inline-block; vertical-align: middle; width: 12px; height: 9px;
+  border: 1px solid currentColor; border-radius: 2px;
+  background: linear-gradient(currentColor, currentColor) 3px 0 / 1px 100% no-repeat;
+}
+.node .fold { font-size: 10px; min-width: 32px; }
+.map-root.drop, .map-tree .node.drop { outline: 2px solid #729883; }
+.map-tree .drag-source { opacity: .45; }
+.branch-preview {
+  position: absolute; z-index: 1; pointer-events: none; max-width: 180px;
+  padding: 6px 9px; border: 1px solid #a6bcac; border-radius: 5px;
+  background: #eaf1eb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

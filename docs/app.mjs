@@ -1,5 +1,5 @@
 import { node, document as makeDocument, walk, importMarkdown } from './model.mjs';
-import { mountCanvas } from './canvas.mjs';
+import { mountCanvas } from './canvas.mjs?v=touch-drag';
 const $ = id => document.getElementById(id);
 const storageKey = 'personal-workbench-v1';
 function initialState() {
@@ -386,6 +386,53 @@ function renderTools() {
   }
   bar.replaceChildren(...actions);
 }
+function touchBranchDrag(surface, center) {
+  let entry;
+  let source;
+  let target;
+  let preview;
+  function clear() {
+    target?.classList.remove('drop');
+    source?.classList.remove('drag-source');
+    preview?.remove();
+    entry = source = target = preview = undefined;
+  }
+  function targetAt(event) {
+    const element = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-id], .map-root');
+    if (!surface.contains(element)) return;
+    const parent = element === center ? undefined :
+      [...walk(current.children)].find(({item}) => item.id === element.dataset.id)?.item;
+    const children = parent?.children ?? current.children;
+    if (canMove(entry, children, parent)) return { element, children, parent };
+  }
+  return {
+    start(row, event) {
+      entry = [...walk(current.children)].find(({item}) => item.id === row.dataset.id);
+      if (!entry) return;
+      source = row;
+      row.classList.add('drag-source');
+      preview = create('div', 'branch-preview', entry.item.text || '空白条目');
+      preview.setAttribute('aria-hidden', 'true');
+      surface.append(preview);
+      this.move(event);
+    },
+    move(event) {
+      if (!entry) return;
+      preview.style.left = event.clientX - surface.getBoundingClientRect().left + 12 + 'px';
+      preview.style.top = event.clientY - surface.getBoundingClientRect().top - 36 + 'px';
+      target?.classList.remove('drop');
+      target = targetAt(event)?.element;
+      target?.classList.add('drop');
+    },
+    drop(event) {
+      const destination = entry && targetAt(event);
+      const draggedEntry = entry;
+      clear();
+      if (destination) moveBranch(destination.children, destination.parent, draggedEntry);
+    },
+    cancel: clear
+  };
+}
 function renderEditor() {
   const editor = $('editor');
   viewportObserver?.disconnect();
@@ -430,7 +477,7 @@ function renderEditor() {
     canvas = mountCanvas(surface, tree, camera, () => {
       manuallyAdjusted = true;
       editorField?.blur();
-    });
+    }, touchBranchDrag(surface, center));
     viewportObserver = new ResizeObserver(() => {
       if (editorField) canvas.reveal(editorField);
       else if (!manuallyAdjusted) canvas.fit();
