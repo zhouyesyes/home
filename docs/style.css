@@ -76,3 +76,49 @@ h2 { font-weight: normal; font-size: 13px; margin: 0 0 14px; }
   aside { position: fixed; inset: 0 auto 0 0; z-index: 3; width: min(78vw, 250px); overflow: auto; }
   #shade { display: block; position: fixed; inset: 0; width: 100%; background: #0003; z-index: 2; }
 }
+
+/* The document keeps its tools visible while the outline scrolls or the canvas moves. */
+.document-open { height: var(--workspace-height, 100dvh); min-height: 0; overflow: hidden; }
+.document-open aside { overflow: auto; }
+.document-open #page { height: 100%; display: flex; flex-direction: column; }
+.docbar { flex: none; padding-block: 9px; gap: 6px; }
+.document-open .docbar input { font-size: 16px; }
+.editor { flex: 1; min-height: 0; }
+.outline { overflow: auto; padding-top: 20px; padding-bottom: 22px; }
+.outline .node { border-radius: 5px; }
+.outline .node [contenteditable] { min-height: 36px; padding-block: 7px; }
+.node [contenteditable], .node [role=textbox] { white-space: pre-wrap; }
+.node [contenteditable]:focus { outline: none; }
+.node[data-match] { background: #f0efeb; }
+.bullet { width: 15px; text-align: center; color: #77736d; flex: none; }
+.node .fold { width: 38px; min-height: 38px; }
+.editor-tools {
+  display: flex; flex: none; align-items: center; gap: 4px;
+  overflow-x: auto; white-space: nowrap; padding: 3px 10px max(3px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line); background: #faf9f8;
+}
+.editor-tools button, .map-controls button { min-height: 42px; padding: 4px 9px; }
+.editor-tools button:disabled { opacity: .4; }
+.map { overflow: hidden; min-height: 0; position: relative; padding: 0; background-color: #faf9f7; }
+.map-surface {
+  overflow: clip; position: absolute; inset: 0 0 53px;
+  touch-action: none; overscroll-behavior: none; cursor: grab;
+}
+.map-surface.panning { cursor: grabbing; }
+.map-tree { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; }
+.map-tree ul { gap: 10px; }
+.map-tree .node, .map-root { min-height: 38px; padding: 6px 10px; background: #fff; border-color: #dedbd6; cursor: pointer; }
+.map-root { display: grid; place-items: center; background: #e1eae4; border-color: #b6c9be; white-space: pre-wrap; max-width: 220px; overflow-wrap: anywhere; }
+.map-tree .node[data-match] { background: #eaf1eb; border-color: #98b4a3; }
+.map-tree [role=textbox] { min-width: 14px; max-width: 220px; line-height: 1.6; overflow-wrap: anywhere; }
+.map-tree [contenteditable=plaintext-only] { cursor: text; user-select: text; }
+.map-controls { position: absolute; bottom: 5px; right: 10px; display: flex; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.map-controls button { min-width: 40px; }
+@media (pointer: coarse) {
+  .outline [contenteditable] { font-size: 16px; }
+  .outline .node { min-height: 44px; }
+}
+.map-tree ul::before, .map-tree li::before { content: none; }
+.map-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.map-links path { fill: none; stroke: #bbb8b2; stroke-width: 1.15; }
+.map-root, .map-tree .node { position: relative; }

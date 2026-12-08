@@ -1,4 +1,5 @@
 import { node, document as makeDocument, walk, importMarkdown } from './model.mjs';
+import { mountCanvas } from './canvas.mjs';
 import { story } from './sample.mjs';
 
 const $ = id => document.getElementById(id);
@@ -17,6 +18,18 @@ let current;
 let view = 'outline';
 let selected;
 let dragged;
+let moving;
+let camera = {};
+let canvas;
+let viewportObserver;
+let editorField;
+const viewport = window.visualViewport;
+function resizeWorkspace() {
+  if (!viewport) return;
+  document.documentElement.style.setProperty('--workspace-height', viewport.height + 'px');
+}
+viewport?.addEventListener('resize', resizeWorkspace);
+resizeWorkspace();
 let noticeTimer;
 const mobile = matchMedia('(max-width: 640px)');
 
@@ -69,6 +82,8 @@ function goto(doc, match) {
   current = doc;
   selected = match?.item.id;
   view = 'outline';
+  moving = undefined;
+  camera = {};
   if (doc) {
     state.recent = [doc.id, ...state.recent.filter(id => id !== doc.id)];
     match?.parents.forEach(parent => { parent.collapsed = false; });
@@ -176,7 +191,12 @@ function findEditor(id) {
 function focusNode(id) {
   const field = findEditor(id);
   if (!field) return;
-  field.focus();
+  if (view === 'map') {
+    canvas?.reveal(field);
+    editMapField(field);
+    return;
+  }
+  field.focus({ preventScroll: view === 'map' });
   getSelection().collapse(field, field.childNodes.length);
 }
 function update(id, focus = false) {
@@ -190,35 +210,46 @@ function add(children, after) {
   children.splice(after ?? children.length, 0, entry);
   update(entry.id, true);
 }
+function indent(entry, direction) {
+  const { item, siblings, parents } = entry;
+  const index = siblings.indexOf(item);
+  if (direction < 0 && parents.length) {
+    const parent = parents.at(-1);
+    const above = parents.at(-2)?.children ?? current.children;
+    siblings.splice(index, 1);
+    above.splice(above.indexOf(parent) + 1, 0, item);
+  } else if (direction > 0 && index > 0) {
+    const previous = siblings[index - 1];
+    siblings.splice(index, 1);
+    previous.children.push(item);
+    previous.collapsed = false;
+  } else {
+    return;
+  }
+  update(item.id, true);
+}
 function handleKey(event, item, siblings, parents) {
   if (event.isComposing) return;
   const index = siblings.indexOf(item);
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();
     add(siblings, index + 1);
-  }
-  if (event.key === 'Tab' && event.shiftKey && parents.length) {
+  } else if (event.key === 'Tab' && (event.shiftKey ? parents.length : index > 0)) {
     event.preventDefault();
-    const parent = parents.at(-1);
-    const above = parents.at(-2)?.children ?? current.children;
-    siblings.splice(index, 1);
-    above.splice(above.indexOf(parent) + 1, 0, item);
-    update(item.id, true);
-  } else if (event.key === 'Tab' && !event.shiftKey && index > 0) {
-    event.preventDefault();
-    const previous = siblings[index - 1];
-    siblings.splice(index, 1);
-    previous.children.push(item);
-    previous.collapsed = false;
-    update(item.id, true);
-  }
-  if (event.key === 'Backspace' && !item.text && !item.children.length) {
+    indent({ item, siblings, parents }, event.shiftKey ? -1 : 1);
+  } else if (event.key === 'Backspace' && !item.text && !item.children.length) {
     event.preventDefault();
     siblings.splice(index, 1);
     update((siblings[index - 1] ?? siblings[index] ?? parents.at(-1))?.id, true);
   }
 }
-
+function select(entry, row) {
+  if (selected === entry.item.id && row.hasAttribute('data-match')) return;
+  selected = entry.item.id;
+  for (const element of document.querySelectorAll('.node[data-match]')) delete element.dataset.match;
+  row.dataset.match = '';
+  renderTools();
+}
 function renderBranch(children, parents = []) {
   const list = create('ul');
   for (const item of children) {
@@ -226,41 +257,49 @@ function renderBranch(children, parents = []) {
     const row = create('div', 'node');
     row.dataset.id = item.id;
     if (selected === item.id) row.dataset.match = '';
-    const toggle = button(item.children.length ? (item.collapsed ? '▸' : '▾') : '·',
-      item.collapsed ? '展开子项' : '折叠子项', () => {
-        item.collapsed = !item.collapsed;
-        update(item.id);
-        document.querySelector('[data-id="' + item.id + '"] button')?.focus();
-      });
-    toggle.disabled = !item.children.length;
+    const entry = { item, siblings: children, parents };
     const field = create('div', '', item.text);
-    field.contentEditable = 'plaintext-only';
+    field.contentEditable = view === 'outline' ? 'plaintext-only' : 'false';
+    field.tabIndex = 0;
     field.setAttribute('role', 'textbox');
     field.setAttribute('aria-label', '编辑条目');
     field.setAttribute('aria-multiline', 'true');
-    field.style.whiteSpace = 'pre-wrap';
-    field.oninput = () => { item.text = field.innerText; save(); };
-    field.onfocus = () => {
-      selected = item.id;
-      document.querySelectorAll('.node[data-match]').forEach(element => delete element.dataset.match);
-      row.dataset.match = '';
+    field.oninput = () => { item.text = field.innerText; save(); if (view === 'map') canvas?.connect(); };
+    field.onfocus = () => select(entry, row);
+    field.onkeydown = event => {
+      if (view === 'map' && field.contentEditable === 'false') {
+        if (event.key === 'Enter') { event.preventDefault(); editMapField(field); }
+        return;
+      }
+      handleKey(event, item, children, parents);
     };
-    field.onkeydown = event => handleKey(event, item, children, parents);
-    const child = button('+', '添加子项', () => {
-      item.collapsed = false;
-      add(item.children);
-    });
-    row.append(toggle, field, child);
+    const bullet = create('span', 'bullet', '•');
+    const fold = item.children.length && button(item.collapsed ? '▸' : '▾',
+      item.collapsed ? '展开子项' : '折叠子项', () => {
+        item.collapsed = !item.collapsed;
+        update(item.id);
+      }, 'fold');
+    if (view === 'outline') row.append(bullet);
+    row.append(field);
+    if (fold) row.append(fold);
     if (view === 'map') {
-      const grip = button('⠿', '拖动分支', () => {});
-      grip.draggable = true;
-      grip.ondragstart = event => {
-        dragged = { item, children };
+      field.onclick = () => {
+        if (!moving) select(entry, row);
+      };
+      field.ondblclick = () => { if (!moving) editMapField(field); };
+      row.onclick = event => {
+        if (event.target.closest('button')) return;
+        if (moving) moveBranch(item.children, item);
+        else select(entry, row);
+      };
+      row.draggable = true;
+      row.ondragstart = event => {
+        if (field.isContentEditable) { event.preventDefault(); return; }
+        dragged = entry;
         event.dataTransfer.setData('text/plain', item.id);
         event.dataTransfer.effectAllowed = 'move';
       };
-      grip.ondragend = () => { dragged = undefined; };
-      row.prepend(grip);
+      row.ondragend = () => { dragged = undefined; };
       enableDrop(row, item.children, item);
     }
     li.append(row);
@@ -270,49 +309,144 @@ function renderBranch(children, parents = []) {
   return list;
 }
 
-function enableDrop(target, destination, parent) {
-  function canDrop() {
-    return dragged && destination !== dragged.children && parent !== dragged.item &&
-      ![...walk(dragged.item.children)].some(({ item }) => item === parent);
+function editMapField(field) {
+  if (!field) return;
+  if (editorField && editorField !== field) editorField.blur();
+  editorField = field;
+  field.contentEditable = 'plaintext-only';
+  field.onblur = () => {
+    field.contentEditable = 'false';
+    if (editorField === field) editorField = undefined;
+  };
+  field.focus({ preventScroll: true });
+  getSelection().collapse(field, field.childNodes.length);
+}
+function canMove(entry, destination, parent) {
+  return entry && destination !== entry.siblings && parent !== entry.item &&
+    ![...walk(entry.item.children)].some(({ item }) => item === parent);
+}
+function moveBranch(destination, parent, entry = moving) {
+  if (!canMove(entry, destination, parent)) {
+    if (moving) notify('请选择另一个父条目。');
+    return;
   }
+  entry.siblings.splice(entry.siblings.indexOf(entry.item), 1);
+  destination.push(entry.item);
+  if (parent) parent.collapsed = false;
+  moving = dragged = undefined;
+  update(entry.item.id);
+  if (view === 'map') canvas?.reveal(findEditor(entry.item.id));
+}
+function enableDrop(target, destination, parent) {
   target.ondragover = event => {
-    if (!canDrop()) return;
+    if (!canMove(dragged, destination, parent)) return;
     event.preventDefault();
     target.classList.add('drop');
   };
   target.ondragleave = () => target.classList.remove('drop');
   target.ondrop = event => {
     target.classList.remove('drop');
-    if (!canDrop()) return;
     event.preventDefault();
-    dragged.children.splice(dragged.children.indexOf(dragged.item), 1);
-    destination.push(dragged.item);
-    if (parent) parent.collapsed = false;
-    const id = dragged.item.id;
-    dragged = undefined;
-    update(id);
+    if (dragged) moveBranch(destination, parent, dragged);
   };
 }
-
+function renderTools() {
+  const bar = $('tools');
+  if (!bar) return;
+  const entry = [...walk(current.children)].find(({ item }) => item.id === selected);
+  if (moving) {
+    bar.replaceChildren(create('span', 'muted', '点选新的父条目'), button('取消', null, () => {
+      moving = undefined;
+      renderTools();
+    }));
+    return;
+  }
+  const actions = [];
+  if (entry) {
+    const { item, siblings, parents } = entry;
+    const index = siblings.indexOf(item);
+    if (view === 'map') actions.push(button('编辑', null, () => editMapField(findEditor(item.id))));
+    actions.push(
+      button('＋ 同级', '新增同级条目', () => add(siblings, index + 1)),
+      button('＋ 子项', '添加子项', () => { item.collapsed = false; add(item.children); })
+    );
+    if (view === 'outline') {
+      const promote = button('升一级', null, () => indent(entry, -1));
+      promote.disabled = !parents.length;
+      const demote = button('降一级', null, () => indent(entry, 1));
+      demote.disabled = index === 0;
+      actions.push(promote, demote);
+    } else {
+      actions.push(button('移动', '移动分支', () => {
+        moving = entry;
+        editorField?.blur();
+        renderTools();
+      }));
+    }
+  } else {
+    actions.push(button('＋ 条目', '添加一级条目', () => add(current.children)));
+  }
+  bar.replaceChildren(...actions);
+}
 function renderEditor() {
   const editor = $('editor');
+  viewportObserver?.disconnect();
+  editorField = undefined;
   editor.className = 'editor ' + view;
   const branches = renderBranch(current.children);
   if (view === 'map') {
+    const surface = create('div', 'map-surface');
     const tree = create('div', 'map-tree');
     const root = $('page').querySelector('.docbar input');
-    const center = create('div', 'map-root node', current.title);
-    center.contentEditable = 'plaintext-only';
+    const center = create('div', 'map-root', current.title);
+    center.tabIndex = 0;
     center.setAttribute('role', 'textbox');
     center.setAttribute('aria-label', '编辑导图中心标题');
     center.oninput = () => { root.value = center.innerText; root.oninput(); };
-    center.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) event.preventDefault(); };
+    center.onclick = () => {
+      if (moving) moveBranch(current.children);
+      else {
+        selected = undefined;
+        tree.querySelector('[data-match]')?.removeAttribute('data-match');
+        renderTools();
+      }
+    };
+    center.ondblclick = () => editMapField(center);
+    center.onkeydown = event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      if (!center.isContentEditable) editMapField(center);
+      else center.blur();
+    };
     enableDrop(center, current.children);
     tree.append(center, branches);
-    editor.replaceChildren(tree);
+    surface.append(tree);
+    const controls = create('div', 'map-controls');
+    controls.append(
+      button('−', '缩小导图', () => canvas.decrease()),
+      button('＋', '放大导图', () => canvas.increase()),
+      button('适应', '居中并适应画布', () => canvas.fit())
+    );
+    editor.replaceChildren(surface, controls);
+    let manuallyAdjusted = Boolean(camera.scale);
+    canvas = mountCanvas(surface, tree, camera, () => {
+      manuallyAdjusted = true;
+      editorField?.blur();
+    });
+    viewportObserver = new ResizeObserver(() => {
+      if (editorField) canvas.reveal(editorField);
+      else if (!manuallyAdjusted) canvas.fit();
+      canvas.connect();
+    });
+    viewportObserver.observe(surface);
+    viewportObserver.observe(tree);
+    canvas.connect();
+    controls.onclick = () => { manuallyAdjusted = true; };
   } else {
+    editor.onwheel = null;
     editor.replaceChildren(branches);
   }
+  renderTools();
 }
 function renderDocument() {
   const toolbar = create('header', 'docbar');
@@ -323,28 +457,40 @@ function renderDocument() {
     current.title = title.value;
     const center = $('editor').querySelector('.map-root');
     if (center && document.activeElement !== center) center.textContent = title.value;
+    if (center) canvas?.connect();
     save();
     renderLibrary();
   };
   const views = create('div', 'views');
   for (const [key, label] of [['outline', '大纲'], ['map', '思维导图']]) {
     const tab = button(label, null, () => {
+      if (key === view) return;
       view = key;
+      moving = undefined;
+      camera = {};
       for (const peer of views.children) peer.setAttribute('aria-pressed', String(peer === tab));
       renderEditor();
-      if (selected) findEditor(selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (selected && view === 'outline') findEditor(selected)?.scrollIntoView({ block: 'nearest' });
     });
     tab.setAttribute('aria-pressed', String(key === view));
     views.append(tab);
   }
-  toolbar.append(title, views, button('＋ 条目', '添加一级条目', () => add(current.children)));
+  toolbar.append(title, views);
   const editor = create('section');
   editor.id = 'editor';
-  $('page').replaceChildren(toolbar, editor);
+  const tools = create('footer', 'editor-tools');
+  tools.id = 'tools';
+  tools.setAttribute('aria-label', '条目操作');
+  tools.onpointerdown = event => {
+    if (event.target.closest('button') && document.activeElement?.isContentEditable) event.preventDefault();
+  };
+  $('page').replaceChildren(toolbar, editor, tools);
   renderEditor();
 }
 function render() {
   renderLibrary();
+  document.body.classList.toggle('document-open', Boolean(current));
+  viewportObserver?.disconnect();
   if (current) renderDocument();
   else renderHome();
 }
