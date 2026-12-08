@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · 工作台</title>
+<link rel="stylesheet" href="./style.css">
+<body>
+<button id="shade" aria-label="关闭抽屉" hidden></button>
+<aside id="drawer" aria-label="文档导航">
+  <button id="close" class="icon" aria-label="收起抽屉">«</button>
+  <input id="search" type="search" placeholder="搜索文档" aria-label="搜索文档">
+  <button id="home" class="entry">⌂　Home</button>
+  <div class="section"><span>文档</span><div><button id="new" aria-label="新建文档">＋</button><button id="import" title="导入幕布 Markdown">导入</button></div></div>
+  <nav id="library"></nav>
+</aside>
+<main>
+  <button id="open" class="icon" aria-label="展开抽屉" aria-controls="drawer" hidden>☰</button>
+  <div id="page"></div>
+</main>
+<input id="coverFile" type="file" accept="image/*" hidden>
+<input id="markdownFile" type="file" accept=".md,.markdown,text/markdown" hidden>
+<div id="notice" role="status" hidden></div>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>
