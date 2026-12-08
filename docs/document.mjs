@@ -1,5 +1,5 @@
 import { node, walk } from './model.mjs';
-import { mountCanvas } from './canvas.mjs?v=branch-reorder';
+import { mountCanvas } from './canvas.mjs?v=direct-edit';
 
 function element(tag, className, text) {
   const el = document.createElement(tag);
@@ -58,7 +58,7 @@ export function mountDocument(page, doc, options) {
     control('导图', '思维导图', () => switchView('map'))
   ];
   switcher.append(...tabs);
-  header.append(title, switcher, control('⋯', '文档操作', event => {
+  header.append(title, switcher, control('文档操作', '文档操作', event => {
     showMenu(event.currentTarget, [['删除文档', () => options.remove(doc)]]);
   }));
   const area = element('section', 'document-area');
@@ -251,7 +251,7 @@ export function mountDocument(page, doc, options) {
     field.focus({ preventScroll: view === 'map' });
     getSelection()?.collapse(field, field.childNodes.length);
   }
-  function registerDrag(handle, record, immediate = false) {
+  function registerDrag(handle, record) {
     let timer, pointer, armed, moved, target, marker;
     let suppressClick = false;
     function clear() {
@@ -272,7 +272,6 @@ export function mountDocument(page, doc, options) {
     };
     handle.onpointerdown = event => {
       if (event.button !== 0 || !event.isPrimary || handle.isContentEditable) return;
-      if (immediate) event.preventDefault();
       suppressClick = false;
       pointer = event;
       cancelDrag = clear;
@@ -280,8 +279,7 @@ export function mountDocument(page, doc, options) {
         armed = true;
         handle.setPointerCapture(event.pointerId);
       };
-      if (immediate) arm();
-      else timer = setTimeout(arm, 330);
+      timer = setTimeout(arm, 330);
     };
     handle.onpointermove = event => {
       if (pointer?.pointerId !== event.pointerId) return;
@@ -317,7 +315,7 @@ export function mountDocument(page, doc, options) {
     handle.onpointerup = event => {
       if (pointer?.pointerId !== event.pointerId) return;
       const destination = target;
-      const openMenu = armed && !moved && !immediate;
+      const openMenu = armed && !moved;
       clear();
       if (openMenu) {
         suppressClick = true;
@@ -341,6 +339,7 @@ export function mountDocument(page, doc, options) {
       const li = document.createElement('li');
       const row = element('div', view === 'map' ? 'map-node' : 'outline-node');
       row.dataset.id = item.id;
+      if (view === 'map') row.dataset.depth = String(Math.min(parents.length + 1, 3));
       if (item.id === selected) row.setAttribute('data-selected', '');
       if (item.collapsed && item.children.length) row.setAttribute('data-folded', '');
       const field = element('div', 'node-text', item.text);
@@ -408,15 +407,19 @@ export function mountDocument(page, doc, options) {
         row.append(content);
       } else {
         row.append(content);
-        row.onclick = event => {
-          if (!event.target.closest('button')) select(item.id);
+        field.onclick = event => {
+          if (field.isContentEditable) return;
+          const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+          edit(record);
+          if (caret && field.contains(caret.startContainer)) {
+            const selection = getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(caret);
+          }
         };
-        field.ondblclick = () => edit(record);
         registerDrag(field, record);
-        const grip = control('⠿', '拖动分支', () => {}, 'branch-handle');
-        registerDrag(grip, record, true);
         const addChild = control('+', '在此节点添加子项', () => insert(entry, true), 'map-add-child');
-        row.append(grip, addChild);
+        row.append(addChild);
       }
       li.append(row);
       if (item.children.length && !item.collapsed) li.append(branch(item.children, [...parents, item]));
@@ -428,7 +431,6 @@ export function mountDocument(page, doc, options) {
     const record = rows.get(selected);
     const entry = record?.entry;
     const actions = [];
-    if (view === 'map' && record) actions.push(control('编辑', '编辑节点', () => edit(record)));
     actions.push(control(entry ? '＋ 同级' : '＋ 条目', entry ? '新增同级' : '新增一级条目', () => insert(entry)));
     if (entry) {
       actions.push(control('＋ 子项', '新增子项', () => insert(entry, true)));
@@ -444,7 +446,7 @@ export function mountDocument(page, doc, options) {
         control('待办', '切换待办', () => toggleTask(entry.item)),
         control('备注', '备注与链接', () => editDetails(record))
       );
-      actions.push(control('⋯', '选中条目的操作', () => showNodeMenu(record)));
+      actions.push(control('条目操作', '选中条目的操作', () => showNodeMenu(record)));
     }
     const undoButton = control('撤销', '撤销更改', undo);
     undoButton.disabled = !history.length;
@@ -475,7 +477,10 @@ export function mountDocument(page, doc, options) {
         control('全图', '居中显示全图', () => canvas.fit())
       );
       area.replaceChildren(surface, zoom);
-      canvas = mountCanvas(surface, tree, camera, closeMenu);
+      canvas = mountCanvas(surface, tree, camera, () => {
+        closeMenu();
+        editable?.blur();
+      });
       observer = new ResizeObserver(() => {
         canvas?.connect();
         if (editable) canvas?.reveal(editable);

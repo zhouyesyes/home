@@ -79,7 +79,7 @@ h2 { font-weight: normal; font-size: 13px; margin: 0 0 14px; }
 .document-header button, .document-tools button, .map-controls button {
   min-height: 44px; padding: 5px 9px; white-space: nowrap;
 }
-.document-header > button { font-size: 19px; }
+.document-header > button { font-size: 12px; }
 .document-views { display: flex; align-items: center; }
 .document-views button[aria-pressed=true] { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 .document-area { position: relative; flex: 1; min-width: 0; min-height: 0; }
@@ -139,15 +139,13 @@ h2 { font-weight: normal; font-size: 13px; margin: 0 0 14px; }
 .map-node[data-folded] .node-text { border-bottom: 2px dotted #81998a; }
 .map-node[data-selected] { border-color: var(--accent); background: var(--selection); }
 .map-node [contenteditable=plaintext-only] { cursor: text; user-select: text; -webkit-user-select: text; }
-.branch-handle { display: none; position: absolute; z-index: 1; top: 50%; left: 100%; transform: translateY(-50%); width: 30px; min-height: 38px; touch-action: none; color: var(--accent); }
-.map-node[data-selected] .branch-handle { display: block; }
 .map-node.dragging { opacity: .6; }
 .map-node.drop-target, .map-root.drop-target { outline: 2px solid var(--accent); outline-offset: 2px; }
 .map-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .map-links path { fill: none; stroke: #a3b3a8; stroke-width: 1.2; }
 .map-controls { position: absolute; bottom: 4px; right: 8px; display: flex; }
 .outline-bullet { -webkit-touch-callout: none; user-select: none; }
-.map-node, .map-node .node-text, .map-root, .branch-handle {
+.map-node, .map-node .node-text, .map-root {
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
 }
@@ -174,3 +172,11 @@ h2 { font-weight: normal; font-size: 13px; margin: 0 0 14px; }
 }
 .map-node[data-selected] .map-add-child { display: block; }
 .map-add-child:hover, .map-add-child:focus-visible { background: #36564d; }
+
+.map-root { font-size: 19px; font-weight: 600; }
+.map-node[data-depth="1"] { font-size: 16px; background: #eef3eb; border-color: #bccbbe; }
+.map-node[data-depth="2"] { font-size: 14px; }
+.map-node[data-depth="3"] { font-size: 12px; border-color: transparent; background: transparent; border-bottom-color: #cad5ca; border-radius: 0; }
+.map-node[data-selected] { background: var(--selection); border-color: var(--accent); border-radius: 6px; }
+.map-node .node-text { min-width: 44px; min-height: 44px; }
+.map-node .node-text:focus:empty::before { content: attr(data-placeholder); }

@@ -39,7 +39,7 @@ export function mountCanvas(surface, tree, camera, interact) {
     const width = tree.offsetWidth;
     const height = tree.offsetHeight;
     if (!width || !height || !surface.clientHeight) return;
-    camera.scale = Math.min(1.12, (surface.clientWidth - 32) / width, (surface.clientHeight - 32) / height);
+    camera.scale = Math.min(1, (surface.clientWidth - 32) / width, (surface.clientHeight - 32) / height);
     camera.scale = Math.max(0.08, camera.scale);
     camera.x = (surface.clientWidth - width * camera.scale) / 2;
     camera.y = (surface.clientHeight - height * camera.scale) / 2;
