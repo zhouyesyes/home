@@ -1,5 +1,5 @@
 import { node, document as makeDocument, walk, importMarkdown } from './model.mjs';
-import { mountDocument } from './document.mjs?v=editor-rebuild';
+import { mountDocument } from './document.mjs?v=branch-reorder';
 const $ = id => document.getElementById(id);
 const storageKey = 'personal-workbench-v1';
 function initialState() {

@@ -147,3 +147,30 @@ h2 { font-weight: normal; font-size: 13px; margin: 0 0 14px; }
 .map-links path { fill: none; stroke: #a3b3a8; stroke-width: 1.2; }
 .map-controls { position: absolute; bottom: 4px; right: 8px; display: flex; }
 .outline-bullet { -webkit-touch-callout: none; user-select: none; }
+.map-node, .map-node .node-text, .map-root, .branch-handle {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+.map-node.dragging { opacity: .48; outline: 1px dashed var(--accent); }
+.insert-marker { position: absolute; z-index: 2; height: 3px; background: var(--accent); border-radius: 2px; pointer-events: none; }
+.entry-content { min-width: 0; }
+.outline .entry-content { flex: 1; }
+.entry-note { color: #626d64; padding: 0 8px 8px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.entry-link { display: inline-block; color: #395e56; padding: 0 8px 8px; }
+.entry-check { accent-color: var(--accent); margin: 14px 5px 0 0; }
+.map-node .entry-check { margin: 0 0 0 6px; }
+.strong-node { font-weight: bold; }
+.checked-node { text-decoration: line-through; opacity: .65; }
+.entry-details { width: min(360px, calc(100vw - 28px)); border: 1px solid var(--edge); border-radius: 9px; color: #29352e; background: var(--paper); padding: 16px; }
+.entry-details::backdrop { background: #1c2c2344; }
+.entry-details label { display: block; margin-block: 12px; }
+.entry-details input, .entry-details textarea { display: block; width: 100%; margin-top: 5px; padding: 7px; border: 1px solid var(--edge); border-radius: 4px; font-size: 16px; }
+.entry-detail-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.entry-detail-actions button { min-height: 44px; padding-inline: 12px; }
+.map-add-child {
+  display: none; position: absolute; z-index: 1; left: 100%; top: 100%;
+  transform: translate(-4px, -5px); width: 28px; height: 28px; padding: 0;
+  color: #fff; background: var(--accent); border-radius: 50%; font-size: 15px;
+}
+.map-node[data-selected] .map-add-child { display: block; }
+.map-add-child:hover, .map-add-child:focus-visible { background: #36564d; }

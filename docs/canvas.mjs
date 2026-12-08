@@ -27,6 +27,12 @@ export function mountCanvas(surface, tree, camera, interact) {
   let gesture;
   let tracking = false;
   function paint() {
+    const width = tree.offsetWidth * camera.scale;
+    const height = tree.offsetHeight * camera.scale;
+    const visibleX = Math.min(65, width / 2);
+    const visibleY = Math.min(65, height / 2);
+    camera.x = Math.max(visibleX - width, Math.min(surface.clientWidth - visibleX, camera.x));
+    camera.y = Math.max(visibleY - height, Math.min(surface.clientHeight - visibleY, camera.y));
     tree.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
   }
   function fit() {
@@ -63,7 +69,7 @@ export function mountCanvas(surface, tree, camera, interact) {
     suppressClick = false;
   }, true);
   surface.onpointerdown = event => {
-    if (event.button !== 0 || pointers.size >= 2 || event.target.closest('button, [contenteditable=plaintext-only]')) return;
+    if (event.button !== 0 || pointers.size >= 2 || event.target.closest('button, input, a, [contenteditable=plaintext-only]')) return;
     if (!pointers.size) suppressClick = false;
     pointers.set(event.pointerId, point(event));
     gesture = midpoint();
